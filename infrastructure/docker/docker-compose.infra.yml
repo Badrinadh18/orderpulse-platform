@@ -1,3 +1,5 @@
+name: orderpulse-platform
+
 services:
   # ------------------------------------------------------------
   # 1. PostgreSQL 16 (Database)
