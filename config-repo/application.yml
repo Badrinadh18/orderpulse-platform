@@ -1,0 +1,33 @@
+# ============================================================
+# Shared configuration inherited by ALL OrderPulse microservices
+# ============================================================
+spring:
+  threads:
+    virtual:
+      enabled: true                  # Java 21 Virtual Threads for high concurrency on low RAM
+
+server:
+  shutdown: graceful                 # Finishes in-flight requests before container stops
+
+# Eureka Service Discovery client defaults
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URI:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+
+# Actuator & Prometheus Observability defaults
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when_authorized
+      probes:
+        enabled: true                # Enables /actuator/health/liveness & readiness
+  metrics:
+    tags:
+      application: ${spring.application.name}

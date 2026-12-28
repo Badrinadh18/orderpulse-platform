@@ -1,0 +1,9 @@
+spring:
+  application:
+    name: api-gateway
+  config:
+    import:
+      # Pulls shared config-repo/application.yml + config-repo/api-gateway.yml from Config Server.
+      # 'optional:' prevents startup crash if Config Server is momentarily starting up.
+      - optional:configserver:http://localhost:9999
+

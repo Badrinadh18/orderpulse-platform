@@ -1,0 +1,9 @@
+apiVersion: 1                               # Required Grafana provisioning schema version
+
+datasources:
+  - name: Prometheus                        # Display name inside Grafana UI
+    type: prometheus                        # Data source plugin type
+    access: proxy                           # Grafana backend queries Prometheus (avoids browser CORS issues)
+    url: http://prometheus:9090             # Uses Docker's internal DNS name ("prometheus" service)
+    isDefault: true                         # Automatically selected when creating new dashboard panels
+    editable: false                         # Locks config in UI so code remains the single source of truth
