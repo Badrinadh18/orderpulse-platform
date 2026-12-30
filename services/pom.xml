@@ -4,6 +4,13 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
+    <!-- Single parent for all Spring Boot microservices (manages Boot, Micrometer, Lombok, Testcontainers) -->
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.0.6</version>
+        <relativePath/> <!-- Always resolve parent from Maven repository, never a parent directory -->
+    </parent>
 
     <groupId>com.orderpulse</groupId>
     <artifactId>orderpulse-parent</artifactId>
@@ -12,7 +19,7 @@
     <name>OrderPulse Platform Parent</name>
     <description>
         Enterprise-grade Order Management System showcasing microservices architecture
-        with Spring Boot 3.4, Kafka, Redis, PostgreSQL, JWT Security, Docker, Swagger,
+        with Spring Boot 4.0, Kafka, Redis, PostgreSQL, JWT Security, Docker, Swagger,
         Prometheus and Grafana.
     </description>
 
@@ -29,36 +36,21 @@
         <module>notification-service</module>
     </modules>
 
-    <!-- Single parent for all Spring Boot microservices -->
-    <parent>
-        <groupId>org.springframework.boot</groupId>
-        <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.0.6</version>
-
-    </parent>
-
-    <!-- Centralized version properties -->
+    <!-- Centralized version properties (only versions NOT already managed by Spring Boot 4.0.6 BOM) -->
     <properties>
-        <java.version>21</java.version>
-        <maven.compiler.source>21</maven.compiler.source>
-        <maven.compiler.target>21</maven.compiler.target>
+        <java.version>21</java.version>                       <!-- Boot parent configures -release 21 & -parameters -->
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
-        <!-- dependency versions -->
-        <spring-cloud.version>2025.1.2</spring-cloud.version>
-        <mapstruct.version>1.5.5.Final</mapstruct.version>
-        <lombok.version>1.18.32</lombok.version>
-        <springdoc.version>2.8.6</springdoc.version>
-        <jjwt.version>0.12.6</jjwt.version>
-        <testcontainers.version>1.19.8</testcontainers.version>
-        <micrometer.prometheus.version>1.14.2</micrometer.prometheus.version>
+        <spring-cloud.version>2025.1.2</spring-cloud.version>  <!-- Compatible with Spring Boot 4.0.x -->
+        <springdoc.version>3.3.1</springdoc.version>           <!-- Upgraded from 2.8.6 for Spring Boot 4 / Jackson 3 -->
+        <jjwt.version>0.12.6</jjwt.version>                    <!-- Verified working in user-service -->
+        <mapstruct.version>1.5.5.Final</mapstruct.version>     <!-- Note: add lombok-mapstruct-binding if @Mapper is used -->
     </properties>
 
-
-    <!-- Versions locked here so child modules omit <version> tags -->
+    <!-- Versions & scopes locked here so child modules omit <version> (and runtime <scope>) tags -->
     <dependencyManagement>
         <dependencies>
-            <!-- Spring Cloud BOM (ensures compatible Gateway, Eureka, Config, Feign, Resilience4j) -->
+            <!-- Spring Cloud BOM (compatible Gateway, Eureka, Config, LoadBalancer, Resilience4j) -->
             <dependency>
                 <groupId>org.springframework.cloud</groupId>
                 <artifactId>spring-cloud-dependencies</artifactId>
@@ -67,21 +59,21 @@
                 <scope>import</scope>
             </dependency>
 
-            <!-- Internal shared contracts library -->
+            <!-- Internal shared contracts & pure-Java exceptions -->
             <dependency>
                 <groupId>com.orderpulse</groupId>
                 <artifactId>common-lib</artifactId>
                 <version>${project.version}</version>
             </dependency>
 
-            <!-- MapStruct for fast, compile-time DTO <-> Entity mapping -->
+            <!-- MapStruct compile-time DTO <-> Entity mapper -->
             <dependency>
                 <groupId>org.mapstruct</groupId>
                 <artifactId>mapstruct</artifactId>
                 <version>${mapstruct.version}</version>
             </dependency>
 
-            <!-- JWT -->
+            <!-- JWT (compile against api only; impl & jackson stay runtime-scoped) -->
             <dependency>
                 <groupId>io.jsonwebtoken</groupId>
                 <artifactId>jjwt-api</artifactId>
@@ -100,20 +92,11 @@
                 <scope>runtime</scope>
             </dependency>
 
-            <!-- OpenAPI / Swagger UI -->
+            <!-- OpenAPI / Swagger UI (Spring Boot 4.x compatible) -->
             <dependency>
                 <groupId>org.springdoc</groupId>
                 <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
                 <version>${springdoc.version}</version>
-            </dependency>
-
-            <!-- Testcontainers BOM -->
-            <dependency>
-                <groupId>org.testcontainers</groupId>
-                <artifactId>testcontainers-bom</artifactId>
-                <version>${testcontainers.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
             </dependency>
         </dependencies>
     </dependencyManagement>
@@ -121,6 +104,7 @@
     <build>
         <pluginManagement>
             <plugins>
+                <!-- Applies automatically to every child module declaring spring-boot-maven-plugin -->
                 <plugin>
                     <groupId>org.springframework.boot</groupId>
                     <artifactId>spring-boot-maven-plugin</artifactId>
@@ -133,16 +117,17 @@
                         </excludes>
                     </configuration>
                 </plugin>
+
+                <!-- Inherits -release 21 & -parameters from Boot parent; registers annotation processors -->
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-compiler-plugin</artifactId>
                     <configuration>
-                        <source>${java.version}</source>
-                        <target>${java.version}</target>
                         <annotationProcessorPaths>
                             <path>
                                 <groupId>org.projectlombok</groupId>
                                 <artifactId>lombok</artifactId>
+                                <!-- Version inherited from spring-boot-starter-parent's ${lombok.version} -->
                                 <version>${lombok.version}</version>
                             </path>
                             <path>
@@ -156,4 +141,5 @@
             </plugins>
         </pluginManagement>
     </build>
+
 </project>

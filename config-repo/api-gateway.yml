@@ -6,41 +6,43 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}  # Uses localhost locally, or 'redis' inside Docker Compose
       port: ${REDIS_PORT:6379}       # Standard Redis port
-      password: ${REDIS_PASSWORD} # Matches REDIS_PASSWORD in infrastructure/docker/
+      password: ${REDIS_PASSWORD}    # Matches REDIS_PASSWORD in infrastructure/docker/
 
   cloud:
     gateway:
-      discovery:
-        locator:
-          enabled: true              # Automatically discovers services registered in Eureka
-          lower-case-service-id: true # Matches service names in lowercase (e.g., order-service)
-      routes:
-        # Routes auth & user requests to user-service via Eureka load balancing (lb://)
-        - id: user-service
-          uri: lb://user-service
-          predicates:
-            - Path=/api/v1/auth/**, /api/v1/users/**
+      server:
+        webflux:
+          discovery:
+            locator:
+              enabled: true               # Automatically discovers services registered in Eureka
+              lower-case-service-id: true # Matches service names in lowercase (e.g., order-service)
+          routes:
+            # Routes auth & user requests to user-service via Eureka load balancing (lb://)
+            - id: user-service
+              uri: lb://user-service
+              predicates:
+                - Path=/api/v1/auth/**, /api/v1/users/**
 
-        # Routes product catalog & inventory requests to product-service
-        - id: product-service
-          uri: lb://product-service
-          predicates:
-            - Path=/api/v1/products/**
+            # Routes storefront catalog, categories, inventory & admin endpoints to product-service
+            - id: product-service
+              uri: lb://product-service
+              predicates:
+                - Path=/api/v1/products/**, /api/v1/categories/**, /api/v1/admin/products/**, /api/v1/admin/categories/**
 
-        # Routes order placement & history requests to order-service
-        - id: order-service
-          uri: lb://order-service
-          predicates:
-            - Path=/api/v1/orders/**
+            # Routes order placement & history requests to order-service
+            - id: order-service
+              uri: lb://order-service
+              predicates:
+                - Path=/api/v1/orders/**
 
-        # Routes payment status & transaction requests to payment-service
-        - id: payment-service
-          uri: lb://payment-service
-          predicates:
-            - Path=/api/v1/payments/**
+            # Routes payment status & transaction requests to payment-service
+            - id: payment-service
+              uri: lb://payment-service
+              predicates:
+                - Path=/api/v1/payments/**
 
-        # Routes notification history requests to notification-service
-        - id: notification-service
-          uri: lb://notification-service
-          predicates:
-            - Path=/api/v1/notifications/**
+            # Routes notification history requests to notification-service
+            - id: notification-service
+              uri: lb://notification-service
+              predicates:
+                - Path=/api/v1/notifications/**

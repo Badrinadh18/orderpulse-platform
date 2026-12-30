@@ -1,3 +1,9 @@
 spring:
   application:
-    name: product-service
+    name: product-service                            # Service ID matching config-repo/product-service.yml & Eureka
+
+  config:
+    import:
+      # Pulls shared config-repo/application.yml + config-repo/product-service.yml from Config Server.
+      # 'optional:' prevents an immediate config-import crash if Config Server is momentarily warming up.
+      - optional:configserver:http://localhost:9999

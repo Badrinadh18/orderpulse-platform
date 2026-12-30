@@ -1,0 +1,45 @@
+server:
+  port: 9002                                         # Dedicated port for product-service
+
+spring:
+  datasource:
+    # Connects strictly to product_db inside your single Postgres 16 container
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/product_db
+    username: ${POSTGRES_USER}
+    password: ${POSTGRES_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}                  # 'localhost' locally, 'redis' in Docker Compose
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD}                    # Loaded from infrastructure/docker/.env
+
+  cache:
+    type: redis                                      # Reuses spring.data.redis connection above
+    redis:
+      time-to-live: 600000                           # 10 min TTL for cached catalog reads
+      cache-null-values: false                       # Never cache missing product/category IDs
+      use-key-prefix: true
+      key-prefix: "orderpulse:product:"              # Keeps cache keys separate from user-service
+
+  jpa:
+    hibernate:
+      # Flyway owns schema changes; 'validate' checks entities match V1__init_products.sql
+      ddl-auto: validate
+    open-in-view: false                              # Prevents lazy-loading bugs in controllers
+    properties:
+      hibernate:
+        default_batch_fetch_size: 20                 # Cuts N+1 queries when reading Product -> Category
+
+  flyway:
+    enabled: true                                    # Runs V1__init_products.sql automatically on startup
+    locations: classpath:db/migration
+
+# Used strictly to VERIFY incoming ACCESS JWTs (no expiry fields — only user-service issues tokens)
+jwt:
+  secret: ${JWT_SECRET:orderpulse-local-dev-secret-key-must-be-at-least-32-chars}
+
+redis:
+  prefix:
+    token-blacklist: "orderpulse:blacklist:"         # Reads same blacklist written by user-service on logout

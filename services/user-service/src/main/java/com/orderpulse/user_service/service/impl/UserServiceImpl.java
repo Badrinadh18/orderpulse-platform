@@ -1,13 +1,13 @@
 package com.orderpulse.user_service.service.impl;
 
+import com.orderpulse.common.exception.ResourceNotFoundException;
 import com.orderpulse.user_service.dto.request.LoginRequest;
 import com.orderpulse.user_service.dto.request.RegisterRequest;
 import com.orderpulse.user_service.dto.response.AuthResponse;
 import com.orderpulse.user_service.dto.response.UserResponse;
 import com.orderpulse.user_service.entity.Role;
 import com.orderpulse.user_service.entity.User;
-import com.orderpulse.user_service.exception.DuplicateResourceException;
-import com.orderpulse.user_service.exception.ResourceNotFoundException;
+import com.orderpulse.common.exception.DuplicateResourceException;
 import com.orderpulse.user_service.repository.UserRepository;
 import com.orderpulse.user_service.security.JwtService;
 import com.orderpulse.user_service.service.UserService;
