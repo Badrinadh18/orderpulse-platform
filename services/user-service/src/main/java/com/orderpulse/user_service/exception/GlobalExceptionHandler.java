@@ -1,21 +1,26 @@
 package com.orderpulse.user_service.exception;
 
 
+import io.jsonwebtoken.JwtException;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
+import org.springframework.http.*;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.validation.FieldError;
 import com.orderpulse.common.exception.ResourceNotFoundException;
 import com.orderpulse.common.exception.DuplicateResourceException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * Centralized exception handler for {@code user-service} using Spring's built-in
@@ -103,6 +108,23 @@ public class GlobalExceptionHandler {
                 "INVALID_CREDENTIALS"
         );
     }
+    /**
+     * Handles path/query parameter conversion errors (e.g., malformed UUID or numeric param).
+     */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ProblemDetail handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        String detail = "Invalid value '" + ex.getValue() + "' for parameter '" + ex.getName() + "'.";
+        log.warn("Invalid parameter '{}': value='{}'", ex.getName(), ex.getValue());
+
+        ProblemDetail problem = buildProblem(
+                HttpStatus.BAD_REQUEST,
+                "Invalid Parameter",
+                detail,
+                "INVALID_PARAMETER"
+        );
+        problem.setProperty("errors", Map.of(ex.getName(), detail));
+        return problem;
+    }
 
     /**
      * Handles {@code @PreAuthorize} role/ownership failures (e.g., ROLE_USER calling ADMIN endpoint).
@@ -116,6 +138,14 @@ public class GlobalExceptionHandler {
                 "You do not have permission to perform this action.",
                 "ACCESS_DENIED"
         );
+    }
+    // Handles malformed JSON, bad number/decimal syntax, or invalid enum values in request body
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ProblemDetail handleUnreadableMessage(HttpMessageNotReadableException ex) {
+        log.warn("Malformed request body : {}", ex.getMessage());
+        return buildProblem(HttpStatus.BAD_REQUEST, "Malformed Request Body",
+                "Request body is missing, malformed, or contains an invalid value type.",
+                "MALFORMED_REQUEST");
     }
 
     /**
@@ -131,6 +161,46 @@ public class GlobalExceptionHandler {
                 "Required header '" + ex.getHeaderName() + "' is missing.",
                 "MISSING_HEADER"
         );
+    }
+
+    @ExceptionHandler(JwtException.class)
+    public ProblemDetail handleJwtException(JwtException ex) {
+        log.warn("Invalid JWT: {}", ex.getMessage());
+        return buildProblem(
+                HttpStatus.UNAUTHORIZED,
+                "Invalid Token",
+                "The provided token is invalid or expired.",
+                "INVALID_TOKEN"
+        );
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ProblemDetail> handleMethodNotSupported(
+            HttpRequestMethodNotSupportedException ex) {
+        String supported = ex.getSupportedHttpMethods() == null
+                ? ""
+                : ex.getSupportedHttpMethods().stream()
+                .map(HttpMethod::name)
+                .collect(Collectors.joining(", "));
+        log.warn("Method not allowed: {} (supported: {})", ex.getMethod(), supported);
+
+        ProblemDetail problem = buildProblem(
+                HttpStatus.METHOD_NOT_ALLOWED,
+                "Method Not Allowed",
+                "HTTP method '" + ex.getMethod() + "' is not supported for this endpoint."
+                        + (supported.isEmpty() ? "" : " Supported methods: " + supported),
+                "METHOD_NOT_ALLOWED"
+        );
+
+        HttpHeaders headers = new HttpHeaders();
+        if (ex.getSupportedHttpMethods() != null) {
+            headers.setAllow(ex.getSupportedHttpMethods());
+        }
+
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+                .headers(headers)
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(problem);
     }
     // ── Catch-All Fallback ────────────────────────────────────────────────────
 

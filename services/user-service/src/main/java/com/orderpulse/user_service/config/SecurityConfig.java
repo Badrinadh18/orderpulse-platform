@@ -1,6 +1,7 @@
 package com.orderpulse.user_service.config;
 
 import com.orderpulse.user_service.security.JwtAuthenticationFilter;
+import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -73,6 +74,7 @@ public class SecurityConfig {
 
                 // URL-level authorization rules (evaluated strictly in top-to-bottom order)
                 .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
                         // hasRole("ADMIN") automatically checks for authority "ROLE_ADMIN"
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")

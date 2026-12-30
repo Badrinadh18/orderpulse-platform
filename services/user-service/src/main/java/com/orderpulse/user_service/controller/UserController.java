@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
@@ -170,7 +171,7 @@ public class UserController {
     })
     public ResponseEntity<UserResponse> getUserById(
             @Parameter(description = "User UUID", example = "550e8400-e29b-41d4-a716-446655440000")
-            @PathVariable UUID id) {
+            @PathVariable @Valid UUID id) {
         log.debug("GET /api/v1/users/{}", id);
         return ResponseEntity.ok(userService.getUserById(id));
     }

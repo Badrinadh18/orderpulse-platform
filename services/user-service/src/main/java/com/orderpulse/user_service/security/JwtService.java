@@ -193,9 +193,9 @@ public class JwtService {
      * - Redis automatically evicts the key once the token expires (zero memory leak).
      */
     public void blacklistToken(String token) {
-        try {
+            Claims claims = extractAllClaims(token); // throws JwtException if tampered, malformed, or expired
             String jti = extractTokenId(token);
-            Date expiration = extractClaim(token, Claims::getExpiration);
+            Date expiration = claims.getExpiration();
             long ttlSeconds = (expiration.getTime() - System.currentTimeMillis()) / 1000;
 
             if (ttlSeconds > 0) {
@@ -203,9 +203,6 @@ public class JwtService {
                         .set(blacklistPrefix + jti, "true", Duration.ofSeconds(ttlSeconds));
                 log.debug("Token JTI {} blacklisted for {} seconds", jti, ttlSeconds);
             }
-        } catch (JwtException ex) {
-            log.warn("Could not blacklist token: {}", ex.getMessage());
-        }
     }
 
     /**
