@@ -1,0 +1,75 @@
+server:
+  port: 9003                                      # Dedicated port for user-service
+
+spring:
+  datasource:
+    # Connects strictly to order_db inside your single Postgres 16 container
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/order_db
+    username: ${POSTGRES_USER}
+    password: ${POSTGRES_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}      # Uses 'localhost' locally, 'redis' in Docker Compose
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD}
+
+  jpa:
+    hibernate:
+      # 'validate' ensures Hibernate checks tables match entities WITHOUT auto-altering schemas.
+      # Flyway owns all database schema changes.
+      ddl-auto: validate
+    open-in-view: false                           # Best practice: prevents lazy-loading bugs in controllers
+
+  flyway:
+    enabled: true                                 # Runs V1__init_orders.sql automatically on startup
+    locations: classpath:db/migration
+
+  kafka:
+    # Matches KAFKA_ADVERTISED_LISTENERS in docker-compose.infra.yml (localhost:9092 locally)
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer # Jackson 3 serializer used by Spring Boot 4 / Spring Kafka 4
+      acks: all                                   # Wait for broker ack before treating publish as successful
+      properties:
+        "[enable.idempotence]": true              # Prevents duplicate events on transient producer retries
+        "[spring.json.add.type.headers]": false   # Omit Java type headers so payment/notification services stay decoupled from producer classes
+
+  cloud:
+    openfeign:
+      circuitbreaker:
+        enabled: true                             # Wraps @FeignClient calls to product-service with Resilience4j
+      client:
+        config:
+          default:
+            connect-timeout: 3000                 # 3s TCP connect timeout
+            read-timeout: 5000                    # 5s response timeout
+
+# Resilience4j circuit breaker defaults for OpenFeign calls to product-service
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 10                   # Evaluates failure rate across the last 10 calls
+        minimum-number-of-calls: 5                # Wait for 5 calls before the breaker can trip
+        failure-rate-threshold: 50                # Opens circuit when >= 50% of calls fail
+        wait-duration-in-open-state: 15s          # Fails fast for 15s before probing recovery
+        permitted-number-of-calls-in-half-open-state: 3
+        register-health-indicator: true           # Exposes breaker state under /actuator/health
+
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 6s                      # Slightly above Feign's 5s read-timeout
+
+# Custom JWT settings consumed by JwtService (must match user-service exactly to verify tokens)
+jwt:
+  # Must be at least 256 bits (32+ characters). Uses the same local fallback as user-service.
+  secret: ${JWT_SECRET:orderpulse-local-dev-secret-key-must-be-at-least-32-chars}
+
+redis:
+  prefix:
+    # Must match user-service so logged-out JTIs are rejected here too
+    token-blacklist: "orderpulse:blacklist:"
