@@ -147,20 +147,39 @@ public class GlobalExceptionHandler {
     public ProblemDetail handleValidationErrors(MethodArgumentNotValidException ex,
                                                 HttpServletRequest request) {
         Map<String, String> fieldErrors = new LinkedHashMap<>();
+        boolean onlyBindingFailures = !ex.getBindingResult().getFieldErrors().isEmpty()
+                && ex.getBindingResult().getGlobalErrors().isEmpty();
+
         for (FieldError error : ex.getBindingResult().getFieldErrors()) {
-            String message = error.getDefaultMessage() != null ? error.getDefaultMessage() : "Invalid value";
+            String message;
+            if (error.isBindingFailure()) {
+                message = "Invalid value for parameter '" + error.getField() + "'.";
+            } else {
+                onlyBindingFailures = false;
+                message = error.getDefaultMessage() != null ? error.getDefaultMessage() : "Invalid value";
+            }
             fieldErrors.merge(error.getField(), message, (existing, next) -> existing + "; " + next);
         }
+
         ex.getBindingResult().getGlobalErrors().forEach(error -> {
             String message = error.getDefaultMessage() != null ? error.getDefaultMessage() : "Invalid request";
             fieldErrors.merge(error.getObjectName(), message, (existing, next) -> existing + "; " + next);
         });
 
-        log.debug("Request body validation failed on {} item(s) [path={}]",
-                fieldErrors.size(), request.getRequestURI());
+        log.debug("{} on {} item(s) [path={}]",
+                onlyBindingFailures ? "Parameter binding failed" : "Request body validation failed",
+                fieldErrors.size(),
+                request.getRequestURI());
 
-        ProblemDetail problem = buildProblem(HttpStatus.BAD_REQUEST, "Validation Failed",
-                "One or more request fields are invalid.", "VALIDATION_FAILED", request);
+        ProblemDetail problem = buildProblem(
+                HttpStatus.BAD_REQUEST,
+                onlyBindingFailures ? "Invalid Parameter" : "Validation Failed",
+                onlyBindingFailures
+                        ? "One or more request parameters have invalid values."
+                        : "One or more request fields are invalid.",
+                onlyBindingFailures ? "INVALID_PARAMETER" : "VALIDATION_FAILED",
+                request
+        );
         problem.setProperty("errors", fieldErrors);
         return problem;
     }
@@ -261,6 +280,7 @@ public class GlobalExceptionHandler {
         return buildProblem(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Unsupported Media Type",
                 detail, "UNSUPPORTED_MEDIA_TYPE", request);
     }
+
 
     // ── Catch-All Fallback ────────────────────────────────────────────────────
 

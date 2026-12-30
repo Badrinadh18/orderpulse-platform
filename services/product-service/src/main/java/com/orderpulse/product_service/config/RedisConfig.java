@@ -13,6 +13,7 @@ import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.serializer.RedisSerializationContext;
 import org.springframework.data.redis.serializer.RedisSerializer;
+import org.springframework.data.redis.serializer.SerializationException;
 
 import java.time.Duration;
 import java.util.HashMap;
@@ -97,6 +98,14 @@ public class RedisConfig implements CachingConfigurer {
             public void handleCacheGetError(RuntimeException ex, Cache cache, Object key) {
                 log.warn("Redis GET failed [cache={}, key={}]; falling back to DB: {}",
                         cache.getName(), key, ex.getMessage());
+                if (ex instanceof SerializationException) {
+                    try {
+                        cache.evict(key);
+                    } catch (RuntimeException evictEx) {
+                        log.debug("Failed to evict unreadable cache entry [cache={}, key={}]: {}",
+                                cache.getName(), key, evictEx.getMessage());
+                    }
+                }
             }
 
             @Override
