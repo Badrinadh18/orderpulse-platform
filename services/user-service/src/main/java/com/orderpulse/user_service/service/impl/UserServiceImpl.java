@@ -1,16 +1,17 @@
 package com.orderpulse.user_service.service.impl;
 
+import com.orderpulse.common.exception.DuplicateResourceException;
 import com.orderpulse.common.exception.ResourceNotFoundException;
+import com.orderpulse.common.security.JwtTokenService;
 import com.orderpulse.user_service.dto.request.LoginRequest;
 import com.orderpulse.user_service.dto.request.RegisterRequest;
 import com.orderpulse.user_service.dto.response.AuthResponse;
 import com.orderpulse.user_service.dto.response.UserResponse;
 import com.orderpulse.user_service.entity.Role;
 import com.orderpulse.user_service.entity.User;
-import com.orderpulse.common.exception.DuplicateResourceException;
 import com.orderpulse.user_service.repository.UserRepository;
-import com.orderpulse.user_service.security.JwtService;
 import com.orderpulse.user_service.service.UserService;
+import io.jsonwebtoken.Claims;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,26 +24,24 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 /**
  * Production implementation of {@link UserService}.
  *
  * <p>Handles BCrypt password hashing, 3-tier role defaults ({@link Role#ROLE_USER}),
- * dual-token JWT issuance (ACCESS + REFRESH), Redis token blacklisting on logout,
- * and profile lookup caching with automatic eviction on update/delete.
+ * dual-token JWT issuance (ACCESS + REFRESH) via shared {@link JwtTokenService},
+ * Redis token blacklisting on logout, and profile lookup caching with automatic
+ * eviction on update/delete.</p>
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class UserServiceImpl implements UserService {
 
-    private static final String REFRESH_TOKEN_TYPE = "REFRESH";
-
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
-    private final JwtService jwtService;
+    private final JwtTokenService jwtTokenService;
     private final AuthenticationManager authenticationManager;
 
     @Value("${jwt.access-token-expiry-ms}")
@@ -112,25 +111,22 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public AuthResponse refreshToken(String refreshToken) {
-        // Security guard: ensure the caller actually sent a REFRESH token, not an ACCESS token
-        String tokenType = jwtService.extractClaim(refreshToken, claims -> claims.get("type", String.class));
-        if (!REFRESH_TOKEN_TYPE.equals(tokenType)) {
-            throw new IllegalArgumentException("Provided token is not a valid refresh token.");
-        }
+        // Single pass: verifies HS256 signature, exp, type=REFRESH, sub/jti, and Redis blacklist
+        Claims claims = jwtTokenService.parseAndValidateRefreshToken(refreshToken)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Refresh token is invalid, expired, or revoked."));
 
-        String username = jwtService.extractUsername(refreshToken);
+        String username = claims.getSubject();
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + username));
 
         if (!user.isEnabled() || !user.isAccountNonLocked()) {
             throw new IllegalArgumentException("User account is disabled or locked.");
         }
-        if (!jwtService.isTokenValid(refreshToken, user)) {
-            throw new IllegalArgumentException("Refresh token is invalid, expired, or revoked.");
-        }
 
-        // Issue a fresh access token while keeping the valid refresh token
-        String newAccessToken = jwtService.generateAccessToken(buildExtraClaims(user), user);
+        // Issue a fresh ACCESS token with userId & email snapshot while keeping the valid REFRESH token
+        String newAccessToken = jwtTokenService.generateAccessToken(
+                user.getId(), user.getEmail(), user);
         return AuthResponse.of(newAccessToken, refreshToken, accessTokenExpiryMs, user);
     }
 
@@ -138,7 +134,8 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public void logout(String accessToken) {
-        jwtService.blacklistToken(accessToken);
+        // Single parse + millisecond-precision Redis TTL (fixes sub-second truncation bug)
+        jwtTokenService.blacklistToken(accessToken);
         log.info("Access token blacklisted in Redis – user logged out");
     }
 
@@ -218,20 +215,10 @@ public class UserServiceImpl implements UserService {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: id=" + id));
     }
 
-    /**
-     * Embeds userId and email in the ACCESS token so downstream services
-     * (order-service, payment-service) can identify the caller without querying user_db.
-     */
-    private Map<String, Object> buildExtraClaims(User user) {
-        return Map.of(
-                "userId", user.getId().toString(),
-                "email", user.getEmail()
-        );
-    }
-
     private AuthResponse issueTokens(User user) {
-        String accessToken = jwtService.generateAccessToken(buildExtraClaims(user), user);
-        String refreshToken = jwtService.generateRefreshToken(user);
+        String accessToken = jwtTokenService.generateAccessToken(
+                user.getId(), user.getEmail(), user);
+        String refreshToken = jwtTokenService.generateRefreshToken(user);
         return AuthResponse.of(accessToken, refreshToken, accessTokenExpiryMs, user);
     }
 }

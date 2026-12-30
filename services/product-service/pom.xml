@@ -17,6 +17,11 @@
 			<groupId>com.orderpulse</groupId>
 			<artifactId>common-lib</artifactId>
 		</dependency>
+		<!-- Internal Shared stateless JWT authentication, Redis logout-blacklist validation, and RFC 9457 ProblemDetail security handlers auto-configured for OrderPulse microservices.-->
+		<dependency>
+			<groupId>com.orderpulse</groupId>
+			<artifactId>common-security</artifactId>
+		</dependency>
 
 		<!-- Web MVC, Jakarta Validation & OpenAPI -->
 		<dependency>
@@ -63,30 +68,12 @@
 			<artifactId>spring-boot-starter-cache</artifactId>
 		</dependency>
 
-		<!-- Zero-Trust Security & Stateless JWT Verification (3-tier RBAC + Redis blacklist check) -->
+		<!-- Zero-Trust Security -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-security</artifactId>
 		</dependency>
-		<!-- Ensure ${jjwt.version} is defined in services/pom.xml, or match user-service/pom.xml exactly -->
-		<dependency>
-			<groupId>io.jsonwebtoken</groupId>
-			<artifactId>jjwt-api</artifactId>
-			<version>${jjwt.version}</version>
-		</dependency>
-		<!-- Kept runtime-scoped so service code only compiles against jjwt-api interfaces -->
-		<dependency>
-			<groupId>io.jsonwebtoken</groupId>
-			<artifactId>jjwt-impl</artifactId>
-			<version>${jjwt.version}</version>
-			<scope>runtime</scope>
-		</dependency>
-		<dependency>
-			<groupId>io.jsonwebtoken</groupId>
-			<artifactId>jjwt-jackson</artifactId>
-			<version>${jjwt.version}</version>
-			<scope>runtime</scope>
-		</dependency>
+
 
 		<!-- Spring Cloud Config Client & Eureka Service Discovery -->
 		<dependency>

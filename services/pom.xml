@@ -26,6 +26,7 @@
     <!-- Every module folder inside services/ MUST be listed here -->
     <modules>
         <module>common-lib</module>
+        <module>common-security</module>
         <module>discovery-server</module>
         <module>config-server</module>
         <module>api-gateway</module>
@@ -63,6 +64,12 @@
             <dependency>
                 <groupId>com.orderpulse</groupId>
                 <artifactId>common-lib</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.orderpulse</groupId>
+                <artifactId>common-security</artifactId>
                 <version>${project.version}</version>
             </dependency>
 

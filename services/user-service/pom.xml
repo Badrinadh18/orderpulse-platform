@@ -17,6 +17,11 @@
 			<groupId>com.orderpulse</groupId>
 			<artifactId>common-lib</artifactId>
 		</dependency>
+		<!-- Internal Shared stateless JWT authentication, Redis logout-blacklist validation, and RFC 9457 ProblemDetail security handlers auto-configured for OrderPulse microservices.-->
+		<dependency>
+			<groupId>com.orderpulse</groupId>
+			<artifactId>common-security</artifactId>
+		</dependency>
 
 		<!-- Web MVC, Jakarta Validation & OpenAPI -->
 		<dependency>
@@ -62,23 +67,12 @@
 			<artifactId>spring-boot-starter-cache</artifactId>
 		</dependency>
 
-		<!-- Spring Security 7 & Dual HS256 JWTs (version + runtime scopes inherited from orderpulse-parent) -->
+		<!-- Spring Security 7  -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-security</artifactId>
 		</dependency>
-		<dependency>
-			<groupId>io.jsonwebtoken</groupId>
-			<artifactId>jjwt-api</artifactId>
-		</dependency>
-		<dependency>
-			<groupId>io.jsonwebtoken</groupId>
-			<artifactId>jjwt-impl</artifactId>
-		</dependency>
-		<dependency>
-			<groupId>io.jsonwebtoken</groupId>
-			<artifactId>jjwt-jackson</artifactId>
-		</dependency>
+
 
 		<!-- Spring Cloud Config Client & Eureka Service Discovery -->
 		<dependency>

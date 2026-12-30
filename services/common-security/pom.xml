@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.orderpulse</groupId>
+        <artifactId>orderpulse-parent</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>common-security</artifactId>
+    <name>OrderPulse Common Security</name>
+    <description>
+        Shared stateless JWT authentication, Redis logout-blacklist validation, and
+        RFC 9457 ProblemDetail security handlers auto-configured for OrderPulse microservices.
+    </description>
+    <packaging>jar</packaging>
+
+    <!--
+        Library module design (Spring Boot 4.0 modularization):
+        - Kept separate from common-lib so common-lib stays framework-free.
+        - Servlet MVC and Redis starters are marked <optional>true</optional> so consuming
+          services keep full control of their runtime stack (prevents Tomcat/Netty clashes
+          if reactive api-gateway ever imports this module to reuse JwtTokenService).
+        - Servlet services (user, product, order, payment, notification) already declare
+          spring-boot-starter-webmvc, -security, and -data-redis.
+    -->
+    <dependencies>
+        <!-- ── Spring Boot 4 Auto-Configuration Core ──────────────────────── -->
+        <!-- Supplies @AutoConfiguration, @ConditionalOn*, and @EnableConfigurationProperties -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-autoconfigure</artifactId>
+        </dependency>
+
+        <!-- ── Spring Security & JJWT ─────────────────────────────────────── -->
+        <!-- Versions and runtime scopes for jjwt-* are locked in orderpulse-parent -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-impl</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-jackson</artifactId>
+        </dependency>
+
+        <!-- ── Optional Stack Integrations (activated via @ConditionalOn*) ── -->
+        <!-- Provides OncePerRequestFilter, Servlet API, and Jackson 3 for ProblemDetail handlers -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+            <optional>true</optional>
+        </dependency>
+        <!-- Provides StringRedisTemplate for distributed JTI logout-blacklist checks -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+            <optional>true</optional>
+        </dependency>
+
+        <!-- ── Developer Productivity ─────────────────────────────────────── -->
+        <!-- Marked optional so Lombok does not leak transitively into consuming services -->
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <optional>true</optional>
+        </dependency>
+
+        <!-- ── Testing (Spring Boot 4 modular test starters) ──────────────── -->
+        <!-- Optional deps above remain on this module's compile & test classpaths -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- Plain reusable library JAR (NOT an executable Spring Boot fat JAR) -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>

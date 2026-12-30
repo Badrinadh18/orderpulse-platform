@@ -1,17 +1,10 @@
 package com.orderpulse.product_service.config;
 
-import com.orderpulse.product_service.security.JwtAuthenticationFilter;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import com.orderpulse.common.security.JwtAuthenticationFilter;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -21,27 +14,15 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import tools.jackson.databind.json.JsonMapper;
-
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.time.Instant;
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 /**
  * Stateless, verify-only Spring Security configuration for {@code product-service}.
  *
- * <p>Implements zero-trust JWT authorization with:
- * <ul>
- *   <li>No {@code UserDetailsService}, {@code DaoAuthenticationProvider}, or {@code PasswordEncoder}
- *       (authentication and token minting belong solely to {@code user-service})</li>
- *   <li>Public storefront {@code GET} reads for active catalog items, Swagger UI, and Actuator probes</li>
- *   <li>3-tier RBAC matching {@code user-service}: {@code ROLE_USER}, {@code ROLE_MANAGER}, {@code ROLE_ADMIN}</li>
- *   <li>RFC 9457 {@code ProblemDetail} JSON responses for filter-chain {@code 401} and {@code 403} failures</li>
- * </ul>
+ * <p>JWT validation, Redis logout-blacklist checks, disabled servlet auto-registration,
+ * and RFC 9457 {@code 401}/{@code 403} {@code ProblemDetail} handlers are all
+ * auto-configured by {@code common-security}. This class owns only the HTTP route
+ * authorization rules for {@code product-service}.</p>
  */
-@Slf4j
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity // Enables @PreAuthorize / @PostAuthorize (prePostEnabled = true by default)
@@ -67,10 +48,10 @@ public class SecurityConfig {
             "/api/v1/products/**"
     };
 
+    // Auto-configured by CommonSecurityAutoConfiguration (single-pass filter + RFC 9457 handlers)
     private final JwtAuthenticationFilter jwtAuthFilter;
-
-    // Spring Boot 4 auto-configured Jackson 3 JsonMapper
-    private final JsonMapper jsonMapper;
+    private final AuthenticationEntryPoint authenticationEntryPoint;
+    private final AccessDeniedHandler accessDeniedHandler;
 
     /**
      * Defines the stateless HTTP security filter chain applied to every incoming request.
@@ -88,10 +69,10 @@ public class SecurityConfig {
                 // Never create or read HttpSession
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 
-                // Emit RFC 9457 ProblemDetail JSON for failures that happen before DispatcherServlet
+                // Shared RFC 9457 ProblemDetail handlers from common-security
                 .exceptionHandling(ex -> ex
-                        .authenticationEntryPoint(problemDetailAuthEntryPoint())
-                        .accessDeniedHandler(problemDetailAccessDeniedHandler())
+                        .authenticationEntryPoint(authenticationEntryPoint)
+                        .accessDeniedHandler(accessDeniedHandler)
                 )
 
                 // URL-level authorization rules (evaluated strictly top-to-bottom)
@@ -110,76 +91,5 @@ public class SecurityConfig {
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
 
                 .build();
-    }
-
-    /**
-     * Prevents Spring Boot from also registering {@code @Component JwtAuthenticationFilter}
-     * in the outer Servlet container chain outside Spring Security.
-     */
-    @Bean
-    public FilterRegistrationBean<JwtAuthenticationFilter> disableJwtFilterAutoRegistration(
-            JwtAuthenticationFilter filter) {
-        FilterRegistrationBean<JwtAuthenticationFilter> registration = new FilterRegistrationBean<>(filter);
-        registration.setEnabled(false);
-        return registration;
-    }
-
-    // Returns 401 Unauthorized (with RFC 6750 WWW-Authenticate header) when JWT is missing/invalid/blacklisted
-    private AuthenticationEntryPoint problemDetailAuthEntryPoint() {
-        return (request, response, authException) -> {
-            log.debug("Unauthorized request [method={}, path={}]: {}",
-                    request.getMethod(), request.getRequestURI(), authException.getMessage());
-            response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
-            writeProblemDetail(
-                    request,
-                    response,
-                    HttpStatus.UNAUTHORIZED,
-                    "Unauthorized",
-                    "Authentication is required to access this resource.",
-                    "UNAUTHORIZED"
-            );
-        };
-    }
-
-    // Returns 403 Forbidden for URL-level role denials (method-level @PreAuthorize denials hit GlobalExceptionHandler)
-    private AccessDeniedHandler problemDetailAccessDeniedHandler() {
-        return (request, response, accessDeniedException) -> {
-            log.warn("Access denied at filter chain [method={}, path={}]: {}",
-                    request.getMethod(), request.getRequestURI(), accessDeniedException.getMessage());
-            writeProblemDetail(
-                    request,
-                    response,
-                    HttpStatus.FORBIDDEN,
-                    "Forbidden",
-                    "You do not have permission to perform this action.",
-                    "ACCESS_DENIED"
-            );
-        };
-    }
-
-    // Serializes a flat RFC 9457 JSON body matching GlobalExceptionHandler field-for-field
-    // (avoids depending on whether ProblemDetailJacksonMixin is registered on the standalone JsonMapper)
-    private void writeProblemDetail(HttpServletRequest request,
-                                    HttpServletResponse response,
-                                    HttpStatus status,
-                                    String title,
-                                    String detail,
-                                    String errorCode) throws IOException {
-        if (response.isCommitted()) {
-            return;
-        }
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("type", "about:blank");
-        body.put("title", title);
-        body.put("status", status.value());
-        body.put("detail", detail);
-        body.put("instance", request.getRequestURI());
-        body.put("errorCode", errorCode);
-        body.put("timestamp", Instant.now().toString());
-
-        response.setStatus(status.value());
-        response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        jsonMapper.writeValue(response.getOutputStream(), body);
     }
 }

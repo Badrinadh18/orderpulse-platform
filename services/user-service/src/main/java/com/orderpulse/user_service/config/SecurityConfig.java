@@ -1,6 +1,8 @@
 package com.orderpulse.user_service.config;
 
-import com.orderpulse.user_service.security.JwtAuthenticationFilter;
+import com.orderpulse.common.security.JwtAuthenticationFilter;
+import com.orderpulse.common.security.JwtTokenService;
+import com.orderpulse.user_service.security.UserJwtAuthenticationFilter;
 import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
@@ -17,31 +19,31 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 /**
- * Core Spring Security configuration for user-service.
+ * Core Spring Security configuration for {@code user-service}.
  *
- * <p>Implements a stateless, JWT-based security model with:
- * <ul>
- *   <li>CSRF disabled (not needed for header-based Bearer JWTs)</li>
- *   <li>No HTTP sessions (every request is authenticated independently)</li>
- *   <li>3-tier Role-Based Access Control: ROLE_USER, ROLE_MANAGER, ROLE_ADMIN</li>
- *   <li>BCrypt password hashing with cost factor 12</li>
- * </ul>
+ * <p>Reuses {@code common-security}'s {@link JwtTokenService}, disabled servlet
+ * {@code FilterRegistrationBean}, and RFC 9457 {@code 401}/{@code 403} handlers,
+ * while overriding the filter with {@link UserJwtAuthenticationFilter} so live
+ * {@code user_db} account flags ({@code enabled}, {@code accountNonLocked}) are
+ * enforced on every authenticated request.</p>
  */
 @Configuration
 @EnableWebSecurity
-@EnableMethodSecurity(prePostEnabled = true) // Enables @PreAuthorize / @PostAuthorize on controller methods
+@EnableMethodSecurity // Enables @PreAuthorize / @PostAuthorize (prePostEnabled = true by default)
 @RequiredArgsConstructor
 public class SecurityConfig {
 
     /**
-     * Endpoints accessible without a JWT token.
-     * - /api/v1/auth/**       : Registration, login, refresh token endpoints
-     * - /swagger-ui/**, /v3/api-docs/** : OpenAPI interactive documentation
-     * - /actuator/**          : Health checks, app info, and Prometheus metrics scraping
+     * Endpoints accessible without a JWT token:
+     * - /api/v1/auth/**                  : Registration, login, refresh, logout
+     * - /swagger-ui/**, /v3/api-docs/**  : OpenAPI interactive documentation
+     * - /actuator/health/**, info, prom  : Health probes, app info, Prometheus metrics
      */
     private static final String[] PUBLIC_ENDPOINTS = {
             "/api/v1/auth/**",
@@ -50,41 +52,66 @@ public class SecurityConfig {
             "/v3/api-docs/**",
             "/api-docs/**",
             "/actuator/health",
+            "/actuator/health/**",
             "/actuator/info",
             "/actuator/prometheus"
     };
 
-    // Custom filter that extracts & validates the JWT from the Authorization header
-    private final JwtAuthenticationFilter jwtAuthFilter;
-
-    // Loads User entities from user_db (via UserRepository) during authentication
+    // Loads User entities from user_db via CustomUserDetailsService
     private final UserDetailsService userDetailsService;
 
+    // Auto-configured RFC 9457 ProblemDetail handlers from common-security
+    private final AuthenticationEntryPoint authenticationEntryPoint;
+    private final AccessDeniedHandler accessDeniedHandler;
+
     /**
-     * Defines the HTTP security filter chain applied to every incoming request.
+     * Overrides common-security's default stateless filter so account lock/disable
+     * changes in user_db take effect immediately. Returning JwtAuthenticationFilter
+     * triggers @ConditionalOnMissingBean back-off and reuses its disabled
+     * FilterRegistrationBean (prevents running twice in Tomcat).
      */
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        return http
-                // Disable CSRF since we use stateless Authorization: Bearer tokens, not session cookies
-                .csrf(AbstractHttpConfigurer::disable)
+    public JwtAuthenticationFilter jwtAuthenticationFilter(JwtTokenService jwtTokenService) {
+        return new UserJwtAuthenticationFilter(jwtTokenService, userDetailsService);
+    }
 
-                // Never create or use HttpSession on the server
+    /**
+     * Defines the stateless HTTP security filter chain applied to every incoming request.
+     * Injects jwtAuthFilter as a method parameter to avoid a circular dependency with
+     * the @Bean factory method above.
+     */
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http,
+                                                   JwtAuthenticationFilter jwtAuthFilter) throws Exception {
+        return http
+                // Stateless Bearer JWTs — disable CSRF and unused default login/logout mechanisms
+                .csrf(AbstractHttpConfigurer::disable)
+                .httpBasic(AbstractHttpConfigurer::disable)
+                .formLogin(AbstractHttpConfigurer::disable)
+                .logout(AbstractHttpConfigurer::disable)
+
+                // Never create or read HttpSession
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 
-                // URL-level authorization rules (evaluated strictly in top-to-bottom order)
+                // Emit RFC 9457 ProblemDetail JSON for filter-chain 401 and 403 failures
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint(authenticationEntryPoint)
+                        .accessDeniedHandler(accessDeniedHandler)
+                )
+
+                // URL-level authorization rules (evaluated strictly top-to-bottom)
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
                         // hasRole("ADMIN") automatically checks for authority "ROLE_ADMIN"
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
-                        // Managers and Admins can access management endpoints
+                        // Managers and Admins share management endpoints
                         .requestMatchers("/api/v1/manager/**").hasAnyRole("MANAGER", "ADMIN")
-                        // Every other endpoint requires a valid authenticated JWT
+                        // Every other endpoint requires a valid authenticated ACCESS JWT
                         .anyRequest().authenticated()
                 )
 
-                // Wire in our database-backed authentication provider
+                // Wire database-backed authentication provider for /api/v1/auth/login
                 .authenticationProvider(authenticationProvider())
 
                 // Run JWT validation BEFORE Spring's default username/password filter
@@ -94,10 +121,8 @@ public class SecurityConfig {
     }
 
     /**
-     * Configures how Spring Security verifies user credentials during login:
-     * fetches the user via UserDetailsService and checks the password via BCrypt.
-     *
-     * <p>Note: Spring Security 7 requires passing UserDetailsService to the constructor.
+     * Verifies credentials during login via CustomUserDetailsService and BCrypt.
+     * Spring Security 7 requires passing UserDetailsService to the constructor.
      */
     @Bean
     public AuthenticationProvider authenticationProvider() {
@@ -107,7 +132,7 @@ public class SecurityConfig {
     }
 
     /**
-     * Exposes the AuthenticationManager bean so AuthService can trigger authentication on login.
+     * Exposes AuthenticationManager so UserServiceImpl can authenticate login requests.
      */
     @Bean
     public AuthenticationManager authenticationManager(AuthenticationConfiguration config)
@@ -116,8 +141,7 @@ public class SecurityConfig {
     }
 
     /**
-     * Configures BCrypt password hashing with strength (cost factor) 12.
-     * Strength 12 performs 2^12 (4,096) rounds—strong protection against brute-force attacks.
+     * BCrypt password hashing with cost factor 12 (2^12 = 4,096 rounds).
      */
     @Bean
     public PasswordEncoder passwordEncoder() {
