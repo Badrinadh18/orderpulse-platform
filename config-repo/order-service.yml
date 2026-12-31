@@ -1,5 +1,5 @@
 server:
-  port: 9003                                      # Dedicated port for user-service
+  port: 9003                                      # Dedicated port for order-service
 
 spring:
   datasource:
@@ -58,16 +58,26 @@ resilience4j:
         wait-duration-in-open-state: 15s          # Fails fast for 15s before probing recovery
         permitted-number-of-calls-in-half-open-state: 3
         register-health-indicator: true           # Exposes breaker state under /actuator/health
+        ignore-exceptions:
+          - com.orderpulse.common.exception.ResourceNotFoundException
+          - com.orderpulse.order_service.exception.InsufficientStockException
+          - com.orderpulse.order_service.exception.InvalidOrderStateException
+          - java.lang.IllegalArgumentException
+          - java.lang.IllegalStateException
+          - org.springframework.security.access.AccessDeniedException
+          - io.jsonwebtoken.JwtException
 
   timelimiter:
     configs:
       default:
-        timeout-duration: 6s                      # Slightly above Feign's 5s read-timeout
+        timeout-duration: 8s                      # Slightly above Feign's 5s read-timeout
 
 # Custom JWT settings consumed by JwtService (must match user-service exactly to verify tokens)
 jwt:
   # Must be at least 256 bits (32+ characters). Uses the same local fallback as user-service.
   secret: ${JWT_SECRET:orderpulse-local-dev-secret-key-must-be-at-least-32-chars}
+  access-token-expiry-ms: 900000         # 15 minutes (short-lived for security)
+  refresh-token-expiry-ms: 604800000     # 7 days
 
 redis:
   prefix:

@@ -26,6 +26,11 @@
 			<artifactId>common-lib</artifactId>
 		</dependency>
 
+		<dependency>
+			<groupId>com.orderpulse</groupId>
+			<artifactId>common-security</artifactId>
+		</dependency>
+
 		<!-- ── Web MVC, Validation & OpenAPI Docs ─────────────────────────── -->
 		<!-- Embedded Tomcat + Spring MVC + Jackson 3 JSON support -->
 		<dependency>
@@ -43,26 +48,18 @@
 			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
 		</dependency>
 
-		<!-- ── Security & JWT Authentication ──────────────────────────────── -->
+		<!-- Required because product-service's stock decrement/increment endpoints use HTTP PATCH -->
+		<dependency>
+			<groupId>io.github.openfeign</groupId>
+			<artifactId>feign-hc5</artifactId>
+		</dependency>
+
+		<!-- ── Security ──────────────────────────────── -->
 		<!-- Stateless Spring Security filter chain & @PreAuthorize 3-tier RBAC -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-security</artifactId>
 		</dependency>
-		<!-- JJWT (versions and runtime scopes locked in orderpulse-parent) -->
-		<dependency>
-			<groupId>io.jsonwebtoken</groupId>
-			<artifactId>jjwt-api</artifactId>
-		</dependency>
-		<dependency>
-			<groupId>io.jsonwebtoken</groupId>
-			<artifactId>jjwt-impl</artifactId>
-		</dependency>
-		<dependency>
-			<groupId>io.jsonwebtoken</groupId>
-			<artifactId>jjwt-jackson</artifactId>
-		</dependency>
-
 		<!-- ── Persistence & Database Migrations ──────────────────────────── -->
 		<!-- Hibernate / Spring Data JPA for orders & order_items tables -->
 		<dependency>
